@@ -49,7 +49,7 @@ and handed to nested runs through a chat option. Nothing is stored on tools.
 
 ### 1. The `RunContext` object
 
-`RunContext`, `RunStats` and `RunResult` live in the new namespace
+`RunContext`, `RunStats`, `RunTrace` and `RunResult` live in the new namespace
 `WebFiori\Ai\Run`. `RunAwareToolInterface` lives in `WebFiori\Ai\Tool`, next to
 `ToolInterface`, so tool authors find both in one place.
 
@@ -65,6 +65,7 @@ final class RunContext {
     public function getToolCallId(): ?string;                // tool call being executed in this run
     public function getCancellationToken(): ?CancellationToken;
     public function getStats(): RunStats;                    // shared by the whole run tree
+    public function getTrace(): RunTrace;                    // what this run did (its own)
     public function withToolCall(string $toolCallId): self;  // copy for executing one tool call
     public function child(?string $agent = null): self;      // context of a nested run
 }
@@ -78,7 +79,11 @@ parent tool call of the nested run.
   with the same run id and the given tool call id. `child()` returns a new
   context with `depth + 1`, a new run id, and the same `RunStats` and
   cancellation token.
-- `RunStats` is the only mutable object. It is created once per top-level run
+- `RunTrace` is owned by one run. The tool loop records the requests it sends and
+  the tools it calls, with their outcome. Whoever starts a nested run reads the
+  child's trace afterwards to build its `RunResult`. Copies made with
+  `withToolCall()` share the trace, because they are the same run.
+- `RunStats` is the only mutable object shared across runs. It is created once per top-level run
   and shared by every child. It holds the agent call counter, the configured
   limits (`maxDepth`, `maxCalls`, from #220) and the list of `RunResult` values
   collected from nested runs (#217).
@@ -141,10 +146,21 @@ mechanism, not their public API.
 Nested run results collected in `RunStats` are plain value objects (`RunResult`):
 agent name, model, `Usage`, request count, tools called (name and ok or failed),
 and duration. They are attached to the top-level `ChatResponse`. Cost when
-pricing is configured is added with #217, once `CostResult` can be serialized.
+pricing is configured is added later, once `CostResult` can be serialized.
+
+- `ChatResponse::getNestedRuns()` returns them as a flat list in the order the
+  nested runs finished, including runs nested more than one level deep. Only the
+  top-level run reports them. The response of a nested run has none.
+- `ChatResponse::getTotalUsage()` is the run's own usage plus the usage of every
+  nested result. `getUsage()` stays the run's own requests. Each result covers
+  only the requests of its own run, so nothing is counted twice.
+- A provider that is not built on `AbstractClient` does not fill the trace, so
+  its agent reports 0 requests and no tool calls.
 
 - `ChatResponse::toArray()` writes them and `fromArray()` restores them, so a
-  response served from the chat cache (ADR-0049) keeps its nested runs.
+  response that an application stores or a cache serializes keeps its nested
+  runs. The built-in chat cache does not store responses of auto-executed tool
+  loops, so this matters for applications that persist responses themselves.
 - Data serialized before this change has no such key and loads with an empty
   list, as `Usage` does for the cache counters (ADR-0062).
 - `getTotalUsage()` is computed from the response's own usage plus the nested
