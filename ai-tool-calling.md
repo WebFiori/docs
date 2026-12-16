@@ -138,6 +138,28 @@ $dbTool = new LazyTool(
 );
 ```
 
+## Ending the Loop with a Tool Result
+
+When a tool's output is already the answer, return `ToolResponse::final()`. If every tool called in an iteration returns a final result, the loop ends without asking the model again: the response text is the tool text, its finish reason is `ChatResponse::FINISH_TOOL_FINAL`, and its usage covers the requests sent so far. The `COMPLETED` status carries `ended_by_tool`.
+
+```php
+use WebFiori\Ai\Tool\ToolResponse;
+
+$report = new Tool('monthly_report', 'Builds the monthly report', ['type' => 'object', 'properties' => []],
+    fn (array $args): ToolResponse => ToolResponse::final(buildReport())
+);
+```
+
+- Several final results in one iteration are joined with a blank line.
+- If only some results of an iteration are final, the loop continues and the model sees them like any result.
+- An error result is never final. With streaming, the text is sent as one chunk.
+
+> **Since 1.9.0**
+
+## Agents as Tools
+
+An `AgentTool` delegates a task to another agent. See [Multi-Agent Runs](learn/ai-multi-agent) for the usage, cost, events and limits of such requests.
+
 ## Where to Next
 
 See [Streaming](learn/ai-streaming) to stream responses token by token, or [RAG](learn/ai-rag) to ground responses in your own documents.

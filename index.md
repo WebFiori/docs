@@ -61,6 +61,7 @@ The `webfiori/ai` package is a standalone, provider-agnostic AI library. It is n
 * [Streaming](learn/ai-streaming) - Stream responses token by token
 * [Request Cancellation](learn/ai-cancellation) - Abort in-flight requests with a CancellationToken
 * [Tool Calling](learn/ai-tool-calling) - Let the model call your functions
+* [Multi-Agent Runs](learn/ai-multi-agent) - Delegate to agents and track their cost, events and limits
 * [Embeddings](learn/ai-embeddings) - Vectorize text and run semantic search
 * [Image Generation](learn/ai-image-generation) - Generate images from prompts
 * [RAG](learn/ai-rag) - Ground answers in your own documents

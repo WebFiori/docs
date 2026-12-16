@@ -119,10 +119,11 @@ recorded as a tool failure. A tool that throws `OperationCancelledException`
 for its own reasons (for example its own deadline token) while the outer token
 is still active is treated as an ordinary tool failure and the model continues.
 
-`AgentTool` receives the outer run's token for the duration of its execution
-and passes it to the sub-agent's `chat()` call, so cancelling the outer run also
-aborts the nested one. The outer token takes precedence over a token supplied in
-the tool's constructor options.
+`AgentTool` receives the outer run's token through the run context
+(`RunContext`, since 1.9.0) and passes it to the sub-agent's `chat()` call, so
+cancelling the outer run also aborts the nested one, at any nesting depth. The
+outer token takes precedence over a token supplied in the tool's constructor
+options. See [Multi-Agent Runs](learn/ai-multi-agent).
 
 Retry backoff (`RetryableHttpClient`) also observes the token: a cancel during
 the wait before a retry stops the retry promptly instead of after the full
