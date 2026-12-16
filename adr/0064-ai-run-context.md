@@ -121,12 +121,16 @@ from the arguments of that call, not from its fields.
 - `AgentTool::executeInRun()` calls the sub-agent with
   `ChatOption::RUN_CONTEXT => $run->child($this->name)`. The nested
   `chat()` then runs at `depth + 1` with the same `RunStats`.
-- Every event the loop emits goes through a per-run emitter that adds
-  `run_id`, and, for nested runs, `agent`, `depth` and `parent_tool_call_id`. It
-  forwards to the emitter of the parent run. Top-level events keep their current
-  keys and gain only `run_id`.
-- The per-run emitter replaces the 18 direct `$this->statusEmitter->emit()` calls
-  in `AbstractClient`. The client-level emitter stays the sink at the root.
+- Every event the loop emits goes through one helper in `AbstractClient` that
+  tags it with `RunContext::tag()`: `run_id` always, and for nested runs `depth`,
+  `parent_tool_call_id` and, for an agent, `agent`. Keys the event already has
+  are kept. Top-level events gain only `run_id`.
+- The root context holds the emitter of the client that started the request (its
+  event sink). Every nested run sends its tagged events there, so the consumer of
+  the request sees the whole tree. A nested run on a client with a different
+  emitter also emits its events to that emitter, untagged, as before.
+- `AgentTool` emits `AGENT_STARTED`, `AGENT_COMPLETED` and `AGENT_FAILED` on the
+  calling run, with `agent`, `tool_call_id`, `duration_ms`, `ok` and `error`.
 
 ### 5. What each part of the epic builds on it
 
@@ -134,9 +138,9 @@ from the arguments of that call, not from its fields.
 |-------|------|
 | #217 nested usage and tool calls | `AgentTool` adds a `RunResult` to `getStats()`; the top-level response exposes them |
 | #218 tagged events | per-run emitter reads `getAgent()`, `getDepth()`, `getParentToolCallId()` |
-| #219 tools resolver and hooks | both receive the `RunContext` as an argument |
-| #220 depth and call limits | checked against `getDepth()` and the counters in `getStats()` |
-| #221 final tool result | unaffected; does not need the context |
+| #219 tools resolver and hooks | `setToolsResolver()` and `setRunHooks()` receive the `RunContext`; the after hook always runs and gets the `RunResult` |
+| #220 depth and call limits | `RunStats::findExceededLimit()` returns a `RunLimit`; `AgentTool` returns an error result and emits `AGENT_LIMIT_REACHED`; a nested `chat()` past the depth limit throws `RunLimitException` |
+| #221 final tool result | `ToolResponse::final()` and the `AgentTool` `finalAnswer` option; does not need the context |
 
 Those issues keep their own acceptance criteria. This ADR fixes the shared
 mechanism, not their public API.
@@ -145,8 +149,13 @@ mechanism, not their public API.
 
 Nested run results collected in `RunStats` are plain value objects (`RunResult`):
 agent name, model, `Usage`, request count, tools called (name and ok or failed),
-duration, and an error message when the run failed. They are attached to the top-level `ChatResponse`. Cost when
-pricing is configured is added later, once `CostResult` can be serialized.
+duration, an error message when the run failed, and the cost when pricing is
+configured on the provider that ran it. They are attached to the top-level
+`ChatResponse`.
+
+- `ChatResponse::getTotalCost()` is the run's own cost plus the cost of every
+  nested result. It is null when the costs are in different currencies, because
+  they cannot be added. Each result keeps its own cost.
 
 - `ChatResponse::getNestedRuns()` returns them as a flat list in the order the
   nested runs finished, including runs nested more than one level deep. Only the
@@ -159,7 +168,9 @@ pricing is configured is added later, once `CostResult` can be serialized.
   from the `RunTrace`, then rethrows. Its model is empty because there is no
   response. The total therefore does not under-count failed work.
 - A provider that is not built on `AbstractClient` does not fill the trace, so
-  its agent reports 0 requests and no tool calls.
+  its agent reports 0 requests and no tool calls, and the usage and cost of the
+  response it returns. Wrappers that pass the options on, such as
+  `FallbackProvider` and `ModelRouter`, are tracked like any client.
 
 - `ChatResponse::toArray()` writes them and `fromArray()` restores them, so a
   response that an application stores or a cache serializes keeps its nested
@@ -182,7 +193,14 @@ stored in `RunStats` and enforced for the whole run tree.
   sub-agent cannot raise or remove a limit set by its caller.
 - The per-tool `maxCallsPerRun` on `AgentTool` is separate. It limits calls to
   that tool and is checked in addition to the shared limits.
-- Both limits are off by default, as in #220.
+- Both limits are off by default, as in #220. They must be non-negative integers.
+- A limit is checked before the agent starts. A refused agent runs no hooks, is
+  not counted as a call, and reports no `RunResult`. The loop records the call as
+  a failed tool call. `AGENT_LIMIT_REACHED` carries `limit` (`depth`, `calls` or
+  `agent_calls`) and `max`.
+- `chat()` and `streamChat()` check the depth of a nested context they are given
+  and throw `RunLimitException` before sending anything. A chain of tool handlers
+  that call `chat()` therefore cannot bypass the depth limit.
 
 ### 8. What counts toward depth and agent calls
 
