@@ -62,14 +62,22 @@ final class RunContext {
     public function getAgent(): ?string;                     // null at the top level
     public function getParentRunId(): ?string;
     public function getParentToolCallId(): ?string;          // tool call that started this run
+    public function getToolCallId(): ?string;                // tool call being executed in this run
     public function getCancellationToken(): ?CancellationToken;
     public function getStats(): RunStats;                    // shared by the whole run tree
-    public function child(string $toolCallId, ?string $agent = null): self;
+    public function withToolCall(string $toolCallId): self;  // copy for executing one tool call
+    public function child(?string $agent = null): self;      // context of a nested run
 }
 ```
 
-- A context never changes after construction. `child()` returns a new context
-  with `depth + 1`, a new run id, and the same `RunStats` and cancellation token.
+The loop gives a tool a context made with `withToolCall()`, so the tool does not
+need the call id as a separate argument. `child()` records that id as the
+parent tool call of the nested run.
+
+- A context never changes after construction. `withToolCall()` returns a copy
+  with the same run id and the given tool call id. `child()` returns a new
+  context with `depth + 1`, a new run id, and the same `RunStats` and
+  cancellation token.
 - `RunStats` is the only mutable object. It is created once per top-level run
   and shared by every child. It holds the agent call counter, the configured
   limits (`maxDepth`, `maxCalls`, from #220) and the list of `RunResult` values
@@ -106,7 +114,7 @@ from the arguments of that call, not from its fields.
 ### 4. How nested runs and events use it
 
 - `AgentTool::executeInRun()` calls the sub-agent with
-  `ChatOption::RUN_CONTEXT => $run->child($this->name, $toolCallId)`. The nested
+  `ChatOption::RUN_CONTEXT => $run->child($this->name)`. The nested
   `chat()` then runs at `depth + 1` with the same `RunStats`.
 - Every event the loop emits goes through a per-run emitter that adds
   `run_id`, and, for nested runs, `agent`, `depth` and `parent_tool_call_id`. It
@@ -131,9 +139,9 @@ mechanism, not their public API.
 ### 6. Results survive caching and serialization
 
 Nested run results collected in `RunStats` are plain value objects (`RunResult`):
-agent name, model, `Usage`, cost when pricing is configured, request count,
-tools called (name and ok or failed), and duration. They are attached to the
-top-level `ChatResponse`.
+agent name, model, `Usage`, request count, tools called (name and ok or failed),
+and duration. They are attached to the top-level `ChatResponse`. Cost when
+pricing is configured is added with #217, once `CostResult` can be serialized.
 
 - `ChatResponse::toArray()` writes them and `fromArray()` restores them, so a
   response served from the chat cache (ADR-0049) keeps its nested runs.
