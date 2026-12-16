@@ -145,7 +145,7 @@ mechanism, not their public API.
 
 Nested run results collected in `RunStats` are plain value objects (`RunResult`):
 agent name, model, `Usage`, request count, tools called (name and ok or failed),
-and duration. They are attached to the top-level `ChatResponse`. Cost when
+duration, and an error message when the run failed. They are attached to the top-level `ChatResponse`. Cost when
 pricing is configured is added later, once `CostResult` can be serialized.
 
 - `ChatResponse::getNestedRuns()` returns them as a flat list in the order the
@@ -154,6 +154,10 @@ pricing is configured is added later, once `CostResult` can be serialized.
 - `ChatResponse::getTotalUsage()` is the run's own usage plus the usage of every
   nested result. `getUsage()` stays the run's own requests. Each result covers
   only the requests of its own run, so nothing is counted twice.
+- A run that throws is still reported. `AgentTool` adds a result with the error
+  message and the usage of the requests that were sent before the failure, taken
+  from the `RunTrace`, then rethrows. Its model is empty because there is no
+  response. The total therefore does not under-count failed work.
 - A provider that is not built on `AbstractClient` does not fill the trace, so
   its agent reports 0 requests and no tool calls.
 
