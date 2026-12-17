@@ -3,6 +3,13 @@
 **Date:** 2026-12-17
 **Status:** Proposed
 
+> **Amended 2026-12-17:** Implemented on `feat/209-211-refused-parameters`.
+> Streaming refusals depended on WebFiori/ai#231 (an HTTP error response to a
+> streaming request was swallowed), which was fixed first on the same branch.
+> Details found while implementing are recorded below: the exception carries the
+> model through `withModel()`, the retry counts every request in the run's trace,
+> and `dropOptions` is not part of the configs' `toArray()`.
+
 ## Context
 
 Models of one provider accept different request parameters. Claude Sonnet 5.5
@@ -50,8 +57,14 @@ class UnsupportedParameterException extends ProviderException {
     public function getReason(): string;        // one of the REASON_* constants
     public function getModel(): ?string;
     public function getProvider(): string;
+    public function withModel(string $model): self;  // copy with the model of the call
 }
 ```
+
+The provider's error body does not name the model, so `AbstractClient` adds the
+model of the call (after `ChatOption::MODEL` and model aliases) with `withModel()`
+on every chat path: the first request, tool-loop iterations, the final synthesis
+and `streamChat()`.
 
 - It extends `ProviderException`, so existing `catch (ProviderException)` blocks
   keep working, and it keeps the status code, the provider error code and the
@@ -114,8 +127,12 @@ parameter is a sampling hint, the request is sent once more without the hint.
   call, including later tool-loop iterations.
 - The retry logs a warning naming the model, the parameter, the reason and the
   refused value, so the developer can add it to `dropOptions`.
-- It applies to `chat()`, `streamChat()` (the refusal arrives before any token)
-  and tool-loop iterations.
+- It applies to `chat()`, `streamChat()` (the refusal arrives before any token),
+  the streaming and non-streaming tool loop, and the final synthesis. The
+  refused request is counted in the run's `RunTrace` (ADR-0064), so
+  `RunResult::getRequestCount()` includes it.
+- A streaming refusal is detected because the HTTP client reports an error
+  status of a streaming request as `HttpErrorResponseException` (#231).
 
 ## Alternatives Considered
 

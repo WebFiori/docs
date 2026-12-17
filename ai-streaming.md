@@ -86,7 +86,9 @@ $client->streamChat(
 
 ## Error Handling
 
-Provide `onError` to handle mid-stream failures without an uncaught exception. Transport-level failures before the stream starts propagate as exceptions from `streamChat()` itself, so wrap the call in `try/catch` if you need to handle both:
+Provide `onError` to handle mid-stream failures without an uncaught exception. Transport-level failures before the stream starts propagate as exceptions from `streamChat()` itself, so wrap the call in `try/catch` if you need to handle both.
+
+When the provider answers a streaming request with an HTTP error (a bad request, an authentication or rate-limit error), it is mapped exactly as for `chat()`. With `onError`, the callback receives a `StreamingException` whose `getPrevious()` is the mapped exception (`ProviderException`, `UnsupportedParameterException`, `AuthenticationException`, `RateLimitException`). Without `onError`, the mapped exception is thrown. `onComplete` is not called. Before 1.9.0, such an error was reported as an empty answer.
 
 ```php
 use WebFiori\Ai\Exception\AiException;

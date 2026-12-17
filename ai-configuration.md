@@ -13,6 +13,26 @@ Every config class extends `WebFiori\Ai\Provider\ClientConfig` and shares these 
 | `model`          | `string` | *(provider default)* | Default model for chat completions.  |
 | `timeout`        | `int`    | `30`                 | Request timeout in seconds.          |
 | `connectTimeout` | `int`    | `10`                 | Connection timeout in seconds.       |
+| `dropOptions`    | `array`  | `[]`                 | Chat options never sent to a model that refuses them. Since 1.9.0. |
+
+### Options a model refuses (`dropOptions`)
+
+Models of one provider accept different options. Claude Sonnet 5.5, for example, rejects `temperature`, `top_p` and `top_k`. Declare the options a model must not receive, so one code path can serve every model:
+
+```php
+use WebFiori\Ai\ChatOption;
+
+// A list: never sent, whatever model a call uses.
+new AnthropicClientConfig(apiKey: $key, model: 'claude-sonnet-5-5',
+    dropOptions: [ChatOption::TEMPERATURE, ChatOption::TOP_P]);
+
+// A map: only for the named model. A call that switches to it with
+// ChatOption::MODEL (or a model alias) gets that model's list.
+new AnthropicClientConfig(apiKey: $key, model: 'claude-haiku-4-5',
+    dropOptions: ['claude-sonnet-5-5' => [ChatOption::TEMPERATURE, ChatOption::TOP_P, 'top_k']]);
+```
+
+The options are removed before the first request of a call, so tool-loop iterations and the final synthesis do not send them either. A debug log line names what was removed. See [Basic Chat](learn/ai-basic-chat) for handling a refusal the configuration did not anticipate.
 
 ## OpenAI (`OpenAIClientConfig`)
 

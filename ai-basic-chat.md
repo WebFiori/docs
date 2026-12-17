@@ -136,6 +136,49 @@ try {
 }
 ```
 
+### A parameter the model refuses
+
+> **Since 1.9.0**
+
+When a model rejects a request because of a parameter, the error is an `UnsupportedParameterException`, a `ProviderException` that names what was refused:
+
+```php
+use WebFiori\Ai\Exception\UnsupportedParameterException;
+
+try {
+    $response = $client->chat($messages, ['temperature' => 0.2, 'model' => 'claude-sonnet-5-5']);
+} catch (UnsupportedParameterException $e) {
+    $e->getParameters(); // ['temperature'], as ChatOption keys
+    $e->getReason();     // 'unsupported', 'unsupported_value', 'out_of_range' or 'conflict'
+    $e->getModel();      // 'claude-sonnet-5-5'
+    $e->getProvider();   // 'anthropic'
+}
+```
+
+| Reason | Example |
+|--------|---------|
+| `unsupported` | Claude Sonnet 5.5: "`temperature` is deprecated for this model." |
+| `unsupported_value` | OpenAI: "Only the default (1) value is supported." |
+| `out_of_range` | Gemini: "temperature value of 5 but the supported range is from 0 to 2" |
+| `conflict` | Claude Haiku 4.5: "`temperature` and `top_p` cannot both be specified". `getParameters()` names both. |
+
+An error the library cannot attribute to a parameter stays a plain `ProviderException`.
+
+To keep the answer instead of failing, ask for one retry without the refused sampling hint:
+
+```php
+$response = $client->chat($messages, [
+    'temperature' => 0.2,
+    ChatOption::RETRY_WITHOUT_REFUSED_HINTS => true,
+]);
+```
+
+- Only `temperature`, `top_p`, `top_k`, `frequency_penalty` and `presence_penalty` are ever dropped, and only if the call sent them. Other options are thrown as is.
+- For a conflict, only the last-named option is dropped, so one hint survives.
+- The hint stays dropped for the rest of the call. There is at most one retry per call.
+- A warning log line names the model, option, reason and value. Add the option to the config's [`dropOptions`](learn/ai-configuration) so the next call does not pay for the failed request.
+- It works with `streamChat()` too: the refusal arrives before any token.
+
 ## Where to Next
 
 See [Providers](learn/ai-providers) to choose a provider and review the feature matrix, then [Configuration](learn/ai-configuration) to set up the client for your chosen provider.
