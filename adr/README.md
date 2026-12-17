@@ -75,3 +75,4 @@ Use [0000-template.md](0000-template.md) when creating a new ADR.
 | 0063 | [Database: `getLastInsertId()` Returns `string\|int` and Supports UUID Keys](0063-db-last-insert-id-uuid-keys.md) | Proposed | 2026-11-19 |
 | 0064 | [AI: `RunContext` — Explicit Per-Run State for Tools and Nested Runs](0064-ai-run-context.md) | Proposed | 2026-12-16 |
 | 0065 | [AI: Handling Request Parameters a Model Refuses](0065-ai-refused-request-parameters.md) | Proposed | 2026-12-17 |
+| 0066 | [AI: Suspend and Resume the Tool Loop for User Input](0066-ai-suspend-and-resume-tool-loop.md) | Proposed | 2026-12-17 |
