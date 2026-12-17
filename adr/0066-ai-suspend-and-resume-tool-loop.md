@@ -3,6 +3,30 @@
 **Date:** 2026-12-17
 **Status:** Proposed
 
+> **Amended 2026-12-17:** Implemented on `feat/222-suspend-resume-tool-loop`. The
+> follow-up for pausing inside nested agents is WebFiori/ai#234. Details settled
+> while implementing:
+>
+> - `toArray()` takes a list of keys too, like `fromArray()`, and signs with the
+>   first, so the value of `RESUME_SIGNING_KEY` can be passed to both.
+> - With `RESUME_SIGNING_KEY`, a `PausedRun` object (not an array) must be
+>   verified: `PausedRun::isVerified()` is true for a state the library created
+>   and for one read by `fromArray()` with a key. One read without a key fails
+>   with `missing_signature`.
+> - The warning for a signed state read without a key is logged by the client,
+>   when `RESUME` is an array. `fromArray()` itself has no logger.
+> - `RESUME_MAX_AGE` allows a clock skew of 60 seconds (`PausedRun::CLOCK_SKEW`)
+>   before a state from the future is `expired`, for servers whose clocks differ.
+> - A resume cannot set `RUN_CONTEXT` at all: it always starts a new top-level run,
+>   with a new run id, whose counters and limits come from the state.
+>   `Status::RESUMED` carries `paused_run_id`.
+> - Memory recall and the domain-boundary check are not repeated on resume: the
+>   run passed them when it started.
+> - The answered iteration is sent even when the resuming call has a lower
+>   `MAX_TOOL_ITERATIONS` than the paused iteration. The cap applies after it.
+> - A question inside a nested run is a `TOOL_FAILED` event with the error type
+>   `Status::TOOL_ERROR_INPUT_NOT_SUPPORTED`.
+
 ## Context
 
 A tool cannot ask the user anything in the middle of a tool loop. The loop is one
@@ -84,7 +108,7 @@ a side effect must ask before it acts and act only in `executeWithAnswer()`
 ]
 ```
 
-`PausedRun::toArray(?string $signingKey = null)` and
+`PausedRun::toArray(string|array|null $signingKey = null)` and
 `PausedRun::fromArray(array $data, string|array|null $signingKey = null)`
 convert it.
 
