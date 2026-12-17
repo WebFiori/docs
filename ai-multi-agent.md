@@ -172,6 +172,10 @@ class SummarizeTool implements RunAwareToolInterface {
 
 The design is recorded in [ADR-0064](https://github.com/WebFiori/docs/blob/main/adr/0064-ai-run-context.md).
 
+## Asking the User from an Agent
+
+Only the top-level run can pause to ask the user (see [Suspend and Resume](learn/ai-suspend-resume)). A tool inside an agent that returns `ToolResponse::needsInput()` gets an error result instead, with error type `Status::TOOL_ERROR_INPUT_NOT_SUPPORTED`, and the agent's model can ask in its answer. Give the question tool to the top-level run when the user must answer before the work continues.
+
 ## Where to Next
 
 See [Tool Calling](learn/ai-tool-calling) for the tool loop itself, or [Observability](learn/ai-observability) for metrics and audit logging.

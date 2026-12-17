@@ -2,7 +2,7 @@
 
 Tool calling (also called function calling) lets the model invoke functions you define, whether to fetch data, run calculations, or take actions, and then use the results in its reply. WebFiori AI supports both an automatic execution loop and a manual loop, on every provider.
 
-<meta name="description" content="Define and call tools (functions) with WebFiori AI: the Tool class, auto-execute mode, the manual loop, multi-modal ToolResponse, and LazyTool.">
+<meta name="description" content="Define and call tools (functions) with WebFiori AI: the Tool class, auto-execute mode, the manual loop, multi-modal ToolResponse, LazyTool, asking the user a question, and which tool interface to use.">
 
 ## Defining a Tool
 
@@ -155,6 +155,42 @@ $report = new Tool('monthly_report', 'Builds the monthly report', ['type' => 'ob
 - An error result is never final. With streaming, the text is sent as one chunk.
 
 > **Since 1.9.0**
+
+## Asking the User a Question
+
+A tool can pause the loop to ask the user, and the run resumes later with the answer:
+
+```php
+$chooseTeam = new Tool('choose_team', 'Ask the user which team should handle the request', ['type' => 'object', 'properties' => []],
+    fn (array $args): ToolResponse => ToolResponse::needsInput('Which team should handle this?', ['billing', 'technical'])
+);
+
+$response = $client->chat($messages, [ChatOption::TOOLS => [$chooseTeam], ChatOption::AUTO_EXECUTE_TOOLS => true]);
+
+if ($response->isPaused()) {
+    // Store $response->getPausedRun()->toArray(), ask the user, then:
+    $response = $client->resume($response->getPausedRun(), 'billing', $options);
+}
+```
+
+See [Suspend and Resume](learn/ai-suspend-resume) for storing the state safely, several questions, streaming and nested agents.
+
+> **Since 1.9.0**
+
+## Choosing a Tool Interface
+
+Every tool implements `ToolInterface`. Two optional interfaces extend it for tools that need more from the loop:
+
+| Your tool | Use |
+|-----------|-----|
+| Takes arguments and returns a result. | `Tool` with a handler, or your own class that implements `ToolInterface`. |
+| Is expensive to build. | `LazyTool`, which builds the tool on its first call. |
+| Starts a nested `chat()` of its own, or needs the cancellation token or the id of its tool call. | `RunAwareToolInterface`. The loop calls `executeInRun($arguments, $run)` instead of `execute()`. See [Multi-Agent Runs](learn/ai-multi-agent#calling-chat-from-your-own-tool). |
+| Asks the user and must act on the answer, for example to confirm a deletion. | `InputAwareToolInterface`. The loop calls `executeWithAnswer($arguments, $answer, $run)` on resume. See [Suspend and Resume](learn/ai-suspend-resume#confirming-before-acting). |
+| Asks the user, and the model only needs to read the answer. | Any tool that returns `ToolResponse::needsInput()`. The answer becomes its result. |
+| Delegates a task to another agent. | `AgentTool`. See [Multi-Agent Runs](learn/ai-multi-agent). |
+
+A class can implement both optional interfaces. The loop calls `executeInRun()` when the call runs and `executeWithAnswer()` when it gets an answer. A tool that wraps another tool should implement both and forward the calls, as `LazyTool` does, so the wrapped tool keeps its abilities.
 
 ## Agents as Tools
 
